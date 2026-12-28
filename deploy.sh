@@ -1,4 +1,6 @@
 #!/bin/bash
+set -euo pipefail
+
 echo "======= STARTING DEPLOYMENT ======="
 
 # 1. Update system & check dependencies
@@ -28,32 +30,43 @@ TARGET_DIR="/var/www/shoppepay-gateway"
 
 if [ -d "$TARGET_DIR" ]; then
     echo "Directory $TARGET_DIR exists. Pulling latest code..."
-    cd $TARGET_DIR
+    cd "$TARGET_DIR"
     git pull origin main
 else
     echo "Cloning repository to $TARGET_DIR..."
     sudo mkdir -p /var/www
-    sudo chown -R $USER:$USER /var/www
-    git clone https://github.com/ahmadzakiyox/shoppepay-api-gateway.git $TARGET_DIR
-    cd $TARGET_DIR
+    sudo chown -R "$USER":"$USER" /var/www
+    git clone https://github.com/ventosilenzioso/shoppepay-api-gateway.git "$TARGET_DIR"
+    cd "$TARGET_DIR"
 fi
 
 # 3. Handle dependencies
 echo "Installing dependencies..."
-npm install --production
+npm ci --omit=dev || npm install --omit=dev
 
 # 4. Handle .env file
 if [ ! -f ".env" ]; then
     echo "Creating .env from template..."
     cp .env.example .env
-    echo "Please configure your .env file in $TARGET_DIR/.env later."
+    echo "Please configure .env (especially DATABASE_URL, SHOPEE_TOKEN, API_KEY, QRIS_STATIC) in $TARGET_DIR/.env later."
+    echo "Deployment stopped: .env was just created and still has placeholders."
+    exit 0
 fi
 
-# 5. Run under PM2
+if ! grep -q '^DATABASE_URL=' .env; then
+    echo "ERROR: DATABASE_URL is missing from $TARGET_DIR/.env (Neon PostgreSQL connection string required)."
+    exit 1
+fi
+
+# 5. Apply database migrations (idempotent, safe to run on every deploy)
+echo "Running database migrations..."
+npm run db:migrate
+
+# 6. Run under PM2
 echo "Starting app under PM2..."
 pm2 restart shoppepay-gateway || pm2 start server.js --name "shoppepay-gateway"
 pm2 save
 
 echo "======= DEPLOYMENT COMPLETED ======="
-echo "Gateway is running on port 3001 (or your custom PORT in .env)."
+echo "Gateway is running on port 4000 (or your custom PORT in .env)."
 echo "Log can be viewed using: pm2 logs shoppepay-gateway"
