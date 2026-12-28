@@ -20,7 +20,6 @@ const store = require('./store');
 const { createRedactor, databasePassword } = require('./redact');
 const { pingDatabase } = require('./db');
 
-app.set('trust proxy', 1)
 const STATUS_MAP = { 1: 'pending', 2: 'failed', 3: 'success', 4: 'refunded', 5: 'expired' };
 const WIB_OFFSET_MINUTES = 420; // Asia/Jakarta (UTC+7), same constant as the original gateway
 const QRIS_TTL_MS = 15 * 60 * 1000; // 15 minutes
@@ -274,6 +273,7 @@ function createApp({ pool, config }) {
   app.use(cors({ origin: '*', credentials: true }));
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true }));
+  app.set('trust proxy', 1)
 
   // -------------------------------------------------------------------------
   // Routes
